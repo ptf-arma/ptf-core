@@ -94,7 +94,8 @@ if not args.no_build:
 out = common.output_dir("lives-ui")
 mod = out / "@ptf_lives_ui"
 (mod / "addons").mkdir(parents=True)
-shutil.copy2(REPO / ".hemttout" / "build" / "addons" / "PTF_Lives.pbo", mod / "addons")
+for name in ("PTF_Lives.pbo", "PTF_Main.pbo"):
+    shutil.copy2(REPO / ".hemttout" / "build" / "addons" / name, mod / "addons")
 shutil.copy2(billet_repo / "mod" / ".hemttout" / "build" / "addons" / "blk_tablet.pbo", mod / "addons")
 mission = out / "ptf_lives_test.VR"
 shutil.copytree(HERE / "mission", mission)

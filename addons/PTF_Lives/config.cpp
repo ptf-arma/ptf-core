@@ -15,11 +15,27 @@ class CfgPatches
 {
 	class PTF_Lives
 	{
-		units[] = {};
+		units[] = {"PTF_Lives_CCP"};
 		weapons[] = {};
 		requiredVersion = 2.20;
-		requiredAddons[] = {"A3_Functions_F", "cba_main", "cba_settings"};
+		requiredAddons[] = {"A3_Functions_F", "cba_main", "cba_settings", "PTF_Main", "A3_Props_F_Enoch_Military_Camps"};
 		author = "PTF";
+	};
+};
+
+// Where body bags are turned in (fn_atCcp), for Eden and Zeus.
+class CfgVehicles
+{
+	class Land_PortableCabinet_01_medical_F;
+	class PTF_Lives_CCP: Land_PortableCabinet_01_medical_F
+	{
+		author = "PTF";
+		displayName = "Casualty Collection Point";
+		editorCategory = "PTF";
+		editorSubcategory = "PTF_Utility";
+		scope = 2;
+		scopeCurator = 2;
+		PTF_Lives_ccp = 1;
 	};
 };
 
@@ -41,7 +57,18 @@ class CfgFunctions
 			class callerUid {};
 			class hello {};
 			class askAdmin {};
+			class bagged {};
+			class atCcp {};
+			class initBags {};
+			class turnIn {};
+			class returnBody {};
+			class recheck {};
+			class save {};
+			class restore {};
 			class admin {};
+			class apply {};
+			class chat {};
+			class initZeus {};
 			class notify {};
 			class spectate {};
 			class mine {};

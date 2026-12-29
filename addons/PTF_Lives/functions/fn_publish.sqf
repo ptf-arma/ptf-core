@@ -14,7 +14,7 @@ private _users = createHashMap; // SteamID -> [owner, unit]
 
 private _table = [];
 {
-	_y params ["_name", "_lives", "_charges"];
+	_y params ["_name", "_lives", "_charges", ["_returned", 0]];
 	private _status = "away";
 	if (_x in _users) then {
 		private _unit = (_users get _x) select 1;
@@ -24,7 +24,7 @@ private _table = [];
 			default {"alive"};
 		};
 	};
-	_table pushBack [toLower _name, _x, _name, _lives, _status, _charges];
+	_table pushBack [toLower _name, _x, _name, _lives, _status, _charges, _returned, (PTF_Lives_ever getOrDefault [_x, ["", 0]]) select 1];
 } forEach PTF_Lives_book;
 _table sort true;
 _table = _table apply {_x select [1]};
@@ -47,3 +47,9 @@ if (_oldAdmins isNotEqualTo _admins) then {
 	publicVariable "PTF_Lives_admins";
 };
 PTF_Lives_sent = [PTF_Lives_on, PTF_Lives_start, _table, _admins];
+
+// Nobody left to play: say how an admin, dead like the rest, can fix it. Once.
+private _here = _table select {(_x select 3) isNotEqualTo "away"};
+private _allOut = _here isNotEqualTo [] && {_here findIf {(_x select 3) isNotEqualTo "out"} < 0};
+if (_allOut && {!PTF_Lives_allOut}) then {["allOut"] remoteExecCall ["PTF_Lives_fnc_notify", 0]};
+PTF_Lives_allOut = _allOut;

@@ -1,8 +1,6 @@
 /*
-	PTF_Lives test (tools/lives-test/run.py). Every line the runner reads starts
-	"LIVESTEST". The player runs through it twice: run 1 ends unconscious, and the
-	runner kills the game there (leaving while unconscious, by crash); run 2 is the
-	same player coming back with no lives left.
+	PTF_Lives on the tablet and phone, in single player (tools/lives-test/ui.py).
+	Every line the runner reads starts "LIVESTEST". Multiplayer is mission_mp.
 */
 if (isServer) then {
 	createMarker ["respawn_west", [4000, 4010, 0]];
@@ -45,7 +43,6 @@ if (!hasInterface) exitWith {};
 	waitUntil {sleep 0.5; !isNull player && {time > 3}};
 	waitUntil {sleep 0.5; (call PTF_Lives_fnc_mine) isNotEqualTo []};
 	private _uid = getPlayerUID player;
-	private _phase = profileNamespace getVariable ["livestest_phase", 1];
 
 	// Single player (tools/lives-test/ui.py): the tablet and phone only. This
 	// machine is the host, so it is an admin, and no Billet answers, so Home is
@@ -128,119 +125,6 @@ if (!hasInterface) exitWith {};
 		sleep 1.5;
 		["phone"] call blk_fnc_tabletToggle;
 		sleep 2;
-		// a death costs exactly one life (here the server and the player's game
-		// both report it), and on the last one the spectator comes up
-		["action", "sub", _uid, ""] call PTF_Lives_fnc_tablet;
-		sleep 2;
-		(format ["UI before dying: %1", call _mine]) call _say;
-		player setDamage 1;
-		sleep 4;
-		(format ["UI died: %1, respawn in %2, spectating %3, ACE spectator %4, ACE screen %5",
-			call _mine, round playerRespawnTime, PTF_Lives_spectating,
-			missionNamespace getVariable ["ace_spectator_isSet", "-"], !isNull (findDisplay 60000)]) call _say;
-		(format ["snap %1", "lives_died"]) call _say;
-		sleep 1.5;
 		"UI DONE" call _say;
-	};
-
-	if (_phase isEqualTo 1) then {
-		(format ["C1 joined: %1", call _mine]) call _say;
-
-		// the tablet: Home (the stand-in Billet says "not linked", so this is the
-		// error page, which keeps the Lives panel)
-		player addItem "blk_tabletItem";
-		sleep 1;
-		call blk_fnc_tabletToggle;
-		sleep 6;
-		["home"] call _probe;
-		sleep 1;
-		(format ["snap %1", "lives_home"]) call _say;
-		sleep 1.5;
-		// the Lives tab comes once Billet says this player holds "Manage lives"
-		private _t = time + 40;
-		waitUntil {sleep 1; (_uid in PTF_Lives_admins) || {time > _t}};
-		(format ["C1 admin %1 (admins %2)", _uid in PTF_Lives_admins, PTF_Lives_admins]) call _say;
-		sleep 2;
-		"billet.go('app:ptf_lives')" call _js;
-		sleep 2;
-		["tab"] call _probe;
-		sleep 1;
-		(format ["snap %1", "lives_tab"]) call _say;
-		sleep 1.5;
-		// clicks, as a player makes them
-		(format ["document.querySelector('[data-appact=""add""][data-key=""%1""]').click()", _uid]) call _js;
-		sleep 3;
-		(format ["C1 after +: %1", call _mine]) call _say;
-		(format ["document.querySelector('[data-appact=""sub""][data-key=""%1""]').click()", _uid]) call _js;
-		sleep 3;
-		(format ["C1 after -: %1", call _mine]) call _say;
-		"document.querySelectorAll('[data-appstep=""start""]')[1].click()" call _js;
-		sleep 3;
-		(format ["C1 after starting +: start %1", PTF_Lives_start]) call _say;
-		"document.querySelectorAll('[data-appstep=""start""]')[0].click()" call _js;
-		sleep 3;
-		(format ["C1 after starting -: start %1", PTF_Lives_start]) call _say;
-		"document.querySelector('[data-apptoggle=""on""][data-v=""0""]').click()" call _js;
-		sleep 3;
-		(format ["C1 after Off: on %1", PTF_Lives_on]) call _say;
-		["tab_off"] call _probe;
-		sleep 1;
-		(format ["snap %1", "lives_tab_off"]) call _say;
-		sleep 1.5;
-		"document.querySelector('[data-apptoggle=""on""][data-v=""1""]').click()" call _js;
-		sleep 3;
-		(format ["C1 after On: on %1", PTF_Lives_on]) call _say;
-		"billet.go('home')" call _js;
-		sleep 3;
-		["home2"] call _probe;
-		sleep 1;
-		call blk_fnc_tabletToggle;
-		sleep 2;
-
-		// death 1: one life left, back in after the delay
-		player setDamage 1;
-		sleep 3;
-		(format ["C1 died once: %1", call _mine]) call _say;
-		(format ["C1 respawned %1: %2", 20 call _waitAlive, call _mine]) call _say;
-		sleep 3;
-
-		// death 2: none left, held as a spectator
-		player setDamage 1;
-		sleep 8;
-		(format ["C1 died twice: %1, alive %2, respawn in %3, spectating %4, ACE spectator %5, TFAR spectator %6",
-			call _mine, alive player, playerRespawnTime, PTF_Lives_spectating,
-			missionNamespace getVariable ["ace_spectator_isSet", "-"], player getVariable ["TFAR_forceSpectator", "-"]]) call _say;
-		(format ["snap %1", "lives_out"]) call _say;
-		sleep 1.5;
-		sleep 10;
-		(format ["C1 still out after 10 s: alive %1", alive player]) call _say;
-
-		// an admin gives a life (the Lives tab's +): respawns on its own
-		["action", "add", _uid, ""] call PTF_Lives_fnc_tablet;
-		(format ["C1 given a life, respawned %1: %2, spectating %3, ACE spectator %4",
-			30 call _waitAlive, call _mine, PTF_Lives_spectating, missionNamespace getVariable ["ace_spectator_isSet", "-"]]) call _say;
-		sleep 4;
-
-		// unconscious, then the game goes away
-		[player, true] call ace_medical_fnc_setUnconscious;
-		sleep 4;
-		(format ["C1 unconscious: %1 (%2)", player getVariable ["ACE_isUnconscious", false], lifeState player]) call _say;
-		profileNamespace setVariable ["livestest_phase", 2];
-		saveProfileNamespace;
-		"C1 DROP" call _say;
-	} else {
-		profileNamespace setVariable ["livestest_phase", nil];
-		saveProfileNamespace;
-		(format ["C2 joined: %1", call _mine]) call _say;
-		sleep 8;
-		(format ["C2 after joining: %1, alive %2, spectating %3", call _mine, alive player, PTF_Lives_spectating]) call _say;
-		(format ["snap %1", "lives_rejoin"]) call _say;
-		sleep 1.5;
-		// an admin switches Lives off: everyone respawns
-		["action", "on", "", "0"] call PTF_Lives_fnc_tablet;
-		(format ["C2 Lives off, respawned %1: %2, spectating %3", 30 call _waitAlive, call _mine, PTF_Lives_spectating]) call _say;
-		["action", "on", "", "1"] call PTF_Lives_fnc_tablet;
-		sleep 3;
-		"C2 DONE" call _say;
 	};
 };

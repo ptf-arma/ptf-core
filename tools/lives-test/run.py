@@ -1,33 +1,24 @@
 #!/usr/bin/env python3
 """Test PTF_Lives in multiplayer: a dedicated server and a real player, in the background.
 
-The player (your own Arma, joining the local server) runs tools/lives-test/mission/init.sqf:
-the Billet tablet's Home panel and the admin's Lives tab (clicked through the page), two
-deaths (the second leaves them spectating), an admin giving a life back, then going
-unconscious. The runner kills the game there, which is leaving while unconscious, starts it
-again, and the player must come back still out of lives until an admin switches Lives off.
+Your own Arma joins a local server and plays mission_mp by itself: deaths with Lives off and
+on, running out and spectating, a dead admin giving themselves a life in chat, respawning, the
+other #lives commands, a body bagged, flown and turned in, then going unconscious. The game is killed there (leaving while
+unconscious, by crash) and started again with the server, which must have kept everyone's lives. About 3 minutes.
 
-Billet is a stand-in run here: it says "not linked" to the tablet's own screens and grants
-"Manage lives" (lives_role) to everyone. Screenshots land in the output folder.
+billet-link is a stand-in inside the mission. Needs CBA, ACE, TFAR and Zeus Enhanced from Steam.
+Results, both logs and a picture of the spectator land in .hemttout/mp-test/lives.
 
-Needs: the Billet repo next to this one (or --billet), with its mod built by this script and
-billet-link's DLL built (cargo build --release in mod/extension), CBA, ACE and TFAR from Steam.
+The game is started without -client: that switch is for headless clients, and with it Steam
+refuses the player ("Invalid ticket").
 
-Not yet seen working: on the dev PC (2026-11-09) the server refused the game's Steam ticket
-("Client kicked due to failed Steam checks: Invalid ticket") on 127.0.0.1 and on the LAN
-address, with and without loopback and SteamAppId set. ui.py covers the tablet in single
-player; the deaths, spectating and rejoin still need a real multiplayer session.
-
-Usage:  python tools/lives-test/run.py [--billet PATH] [--no-build] [--port 2302] [--host ADDRESS]
+Usage:  python tools/lives-test/run.py [--no-build] [--pbo PTF_Lives.pbo] [--no-rejoin]
 """
 import argparse
-import http.server
-import json
-import os
+import re
 import shutil
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -36,178 +27,124 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / "tools" / "mp-test"))
 import common  # noqa: E402
 
-try:
-    from common import launch_in_background
-except ImportError:
-    # Lives on the cigs branch until that merges.
-    import importlib.util
-    _path = REPO.parent / "immersive-cigs-addon-feasibility-d65301" / "tools" / "mp-test" / "common.py"
-    _spec = importlib.util.spec_from_file_location("cigs_common", _path)
-    _mod = importlib.util.module_from_spec(_spec)
-    _spec.loader.exec_module(_mod)
-    launch_in_background = _mod.launch_in_background
-
 WORKSHOP = common.STEAM / "workshop" / "content" / "107410"
-MODS = ["450814997", "463939057", "894678801"]  # CBA_A3, ACE3, TFAR
-PROFILE = "ptflivestest"
+MODS = ["450814997", "463939057", "894678801", "1779063631"]  # CBA_A3, ACE3, TFAR, ZEN
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--billet", default=str(REPO.parent.parent / "billet"), help="the Billet repo (or a worktree of it)")
 ap.add_argument("--no-build", action="store_true")
-ap.add_argument("--port", type=int, default=2302)
-ap.add_argument("--host", default="127.0.0.1", help="the address the game joins (try this PC's LAN address if Steam rejects the ticket)")
-ap.add_argument("--timeout", type=int, default=420)
+ap.add_argument("--pbo", help="test this PTF_Lives.pbo instead of building one")
+ap.add_argument("--no-rejoin", action="store_true", help="stop after the crash")
 args = ap.parse_args()
-billet_repo = Path(args.billet)
 
-if "arma3_x64.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout.lower():
+if "arma3" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout.lower():
     sys.exit("Arma 3 is running (maybe another test). Wait for it to close.")
-if not args.no_build:
+if not args.no_build and not args.pbo:
     subprocess.run(["hemtt", "build"], cwd=REPO, check=True, capture_output=True)
     subprocess.run(["git", "checkout", "--", "addons/PTF_Main/script_version.hpp"], cwd=REPO, check=False)
-    subprocess.run(["hemtt", "build"], cwd=billet_repo / "mod", check=True, capture_output=True)
-dll = billet_repo / "mod" / "extension" / "target" / "release" / "billet_link.dll"
-if not dll.exists():
-    sys.exit(f"No billet-link DLL at {dll}: cargo build --release in mod/extension first.")
+pbo = Path(args.pbo) if args.pbo else REPO / ".hemttout" / "build" / "addons" / "PTF_Lives.pbo"
 
 out = common.output_dir("lives")
-client_mod = out / "@ptf_lives_test"
-(client_mod / "addons").mkdir(parents=True)
-shutil.copy2(REPO / ".hemttout" / "build" / "addons" / "PTF_Lives.pbo", client_mod / "addons")
-shutil.copy2(billet_repo / "mod" / ".hemttout" / "build" / "addons" / "blk_tablet.pbo", client_mod / "addons")
-server_mod = out / "@ptf_lives_server"
-(server_mod / "addons").mkdir(parents=True)
-shutil.copy2(billet_repo / "mod" / ".hemttout" / "build" / "addons" / "blk_main.pbo", server_mod / "addons")
-shutil.copy2(dll, server_mod / "billet_link_x64.dll")
-
-# Stand-in for billet.gg: heartbeats are fine, the tablet's own screens say "not linked",
-# and anyone may manage lives.
-asked = []
-
-
-class FakeBillet(http.server.BaseHTTPRequestHandler):
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
-        reply = {"ok": True}
-        if self.path.endswith("/tablet"):
-            asked.append(body.get("kind"))
-            if body.get("kind") == "lives_role":
-                reply = {"ok": True, "kind": "lives_role", "allowed": True}
-            else:
-                reply = {"ok": False, "reason": "not_linked"}
-        data = json.dumps(reply, separators=(",", ":")).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def log_message(self, *_):
-        pass
-
-
-billet = http.server.HTTPServer(("127.0.0.1", 0), FakeBillet)
-threading.Thread(target=billet.serve_forever, daemon=True).start()
-(server_mod / "billet_link.toml").write_text(
-    f'endpoint = "http://127.0.0.1:{billet.server_port}/api/ingest/heartbeat"\nkey = "blk_lives_test"\n')
-
-mods = [str(WORKSHOP / m) for m in MODS] + [str(client_mod)]
-mod_arg = "-mod=" + ";".join(mods)
-server_dir = common.server_dir()
-mission = server_dir / "mpmissions" / "ptf_lives_test.VR"
+mod = out / "@ptf_lives_test"
+(mod / "addons").mkdir(parents=True)
+shutil.copy2(pbo, mod / "addons" / "PTF_Lives.pbo")
+shutil.copy2(REPO / ".hemttout" / "build" / "addons" / "PTF_Main.pbo", mod / "addons")
+mission = common.server_dir() / "mpmissions" / "ptf_lives_test.VR"
 shutil.rmtree(mission, ignore_errors=True)
-shutil.copytree(HERE / "mission", mission)
-
+shutil.copytree(HERE / "mission_mp", mission)
 config = out / "server.cfg"
-config.write_text("""hostname = "ptf lives test";
-password = "";
-passwordAdmin = "ptflives";
-maxPlayers = 2;
-persistent = 1;
-verifySignatures = 0;
-BattlEye = 0;
-disconnectTimeout = 5;
-localClient[] = {"127.0.0.1", "%s"};
-class Missions { class M1 { template = "ptf_lives_test.VR"; difficulty = "Regular"; }; };
-""" % args.host)
-server_profile = out / "profile_server"
-server_profile.mkdir()
-client_profile = out / "profile_client"
-client_profile.mkdir()
-
-procs = []
-started = time.time()
+config.write_text('hostname = "ptf lives test"; password = ""; maxPlayers = 2; persistent = 1; verifySignatures = 0;\n'
+                  'BattlEye = 0; disconnectTimeout = 5;\n'
+                  'class Missions { class M1 { template = "ptf_lives_test.VR"; difficulty = "Regular"; }; };\n')
+server_logs, game_logs = out / "server", out / "game"
+server_logs.mkdir()
+game_logs.mkdir()
+mods = "-mod=" + ";".join([str(WORKSHOP / m) for m in MODS] + [str(mod)])
 
 
-def rpt_text(profile):
-    rpt = common.newest_rpt(profile)
+def text(logs):
+    rpt = common.newest_rpt(logs)
     return rpt.read_text(encoding="utf-8", errors="replace") if rpt else ""
 
 
-def wait_for(profile, text, after=0):
-    """Wait until `text` appears in the profile's newest RPT, past character `after`."""
-    while time.time() - started < args.timeout:
-        time.sleep(2)
-        if procs[0].poll() is not None:
-            print("server exited with", procs[0].returncode, flush=True)
-            return False
-        if text in rpt_text(profile)[after:]:
-            print(f"saw {text} after {int(time.time() - started)} s", flush=True)
+def start_game():
+    return common.launch_in_background(
+        [str(common.game_dir() / "arma3_x64.exe"), "-connect=127.0.0.1", "-port=2302", f"-profiles={game_logs}",
+         "-name=ptflivestest", mods, "-skipIntro", "-noSplash", "-world=empty", "-window", "-noPause", "-noPauseAudio",
+         "-noSound"], cwd=common.game_dir())
+
+
+def stop(process):
+    if process.poll() is None:
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/F"], capture_output=True)
+
+
+def picture(target):
+    sys.path.insert(0, str(REPO / "tools" / "gator" / "test"))
+    try:
+        from capture import capture_arma
+        capture_arma(target)
+    except Exception as error:  # a picture is a bonus, never a failure
+        print("no picture:", error)
+
+
+def play(process, end, seconds):
+    """Until the mission logs `end`. False if the game is refused, stops or runs out of time."""
+    deadline, taken = time.time() + seconds, False
+    while time.time() < deadline:
+        time.sleep(0.5)
+        log = text(game_logs)
+        if "LIVESTEST SNAP" in log and not taken:
+            taken = True
+            picture(out / "spectating.png")
+        if end in log:
             return True
-    print("TIMEOUT waiting for", text, flush=True)
+        if process.poll() is not None or "Couldn't connect" in log or "Client kicked" in log:
+            return False
     return False
 
 
-def start_client():
-    return launch_in_background(
-        [str(common.game_dir() / "arma3_x64.exe"), "-client", f"-connect={args.host}", f"-port={args.port}", "-password=",
-         f"-profiles={client_profile}", f"-name={PROFILE}", mod_arg, "-skipIntro", "-noSplash", "-world=empty",
-         "-window", "-noPause", "-noPauseAudio"], cwd=common.game_dir(),
-        # as if Steam had started it, so its Steam ticket is valid for the server
-        env={**os.environ, "SteamAppId": "107410", "SteamGameId": "107410"})
+def start_server():
+    return common.launch_in_background(
+        [str(common.server_dir() / "arma3server_x64.exe"), "-port=2302", f"-config={config}", f"-profiles={server_logs}",
+         "-name=ptflives", "-autoInit", mods, "-noSound"], cwd=common.server_dir())
 
 
-def stop(proc):
-    if proc.poll() is None:
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/F"], capture_output=True)
-
-
+started = time.time()
+server = start_server()
+game = start_game()
 ok = False
 try:
-    procs.append(launch_in_background(
-        [str(server_dir / "arma3server_x64.exe"), f"-port={args.port}", f"-config={config}", f"-profiles={server_profile}",
-         "-name=ptflives", "-autoInit", mod_arg, f"-serverMod={server_mod}", "-noSound"], cwd=server_dir))
-    if wait_for(server_profile, "LIVESTEST SERVER READY"):
-        client = start_client()
-        procs.append(client)
-        if wait_for(client_profile, "LIVESTEST C1 DROP"):
-            # the game goes away while the player is unconscious
-            stop(client)
-            if wait_for(server_profile, "left while unconscious", 0):
-                time.sleep(5)
-                client = start_client()
-                procs.append(client)
-                ok = wait_for(client_profile, "LIVESTEST C2 DONE")
+    if play(game, "LIVESTEST DROP", 170):
+        stop(game)
+        shutil.copy2(common.newest_rpt(game_logs), out / "game1.rpt")
+        deadline = time.time() + 30
+        while time.time() < deadline and "left while unconscious" not in text(server_logs):
+            time.sleep(0.5)
+        ok = "left while unconscious" in text(server_logs)
+        print(f"CHECK a crash while unconscious uses a life {str(ok).lower()}")
+        if ok and not args.no_rejoin:
+            # the server goes down too, once it has saved, and starts the mission again
+            time.sleep(7)
+            stop(server)
+            time.sleep(1)
+            shutil.copy2(common.newest_rpt(server_logs), out / "server1.rpt")
+            server = start_server()
+            game = start_game()
+            ok = play(game, "LIVESTEST DONE", 70)
 finally:
-    time.sleep(3)
-    for proc in reversed(procs):
-        stop(proc)
-    time.sleep(3)
-    common.keep_rpt(server_profile, out / "server.rpt")
-    rpts = sorted(client_profile.glob("*.rpt"), key=lambda f: f.stat().st_mtime)
-    for i, rpt in enumerate(rpts, 1):
-        shutil.copy2(rpt, out / f"client{i}.rpt")
-    shots = list(client_profile.rglob("*.png")) + list((Path.home() / "Documents" / "Arma 3 - Other Profiles" / PROFILE).rglob("*.png"))
-    for shot in shots:
-        shutil.copy2(shot, out / shot.name)
+    stop(game)
+    stop(server)
+    time.sleep(1)
+    common.keep_rpt(server_logs, out / "server.rpt")
+    common.keep_rpt(game_logs, out / "game_last.rpt")
     shutil.rmtree(mission, ignore_errors=True)
 
-for name in ["server.rpt"] + [f"client{i}.rpt" for i in range(1, 4)]:
-    path = out / name
-    if path.exists():
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            if any(k in line for k in ("LIVESTEST", "LIVESPROBE", "PTF_Lives", "rror in expression", "rror position")):
-                print(f"  {name}: {line[:400]}")
-print("billet asked:", asked)
-print("results in", out)
-sys.exit(0 if ok else 1)
+failed = 0
+for name in ("server1.rpt", "server.rpt", "game1.rpt") + (() if args.no_rejoin else ("game_last.rpt",)):
+    if (out / name).exists():
+        for line in (out / name).read_text(encoding="utf-8", errors="replace").splitlines():
+            if re.search(r"LIVESTEST|\[PTF_Lives\]|PTF_Lives\\functions|rror in expression|rror Undefined", line) and ".pbo" not in line:
+                print(f"  {name}: {line[:300]}")
+                failed += "CHECK" in line and line.rstrip().endswith("false")
+print(f"{'PASS' if ok and not failed else 'FAIL'}: {failed} failed check(s), {int(time.time() - started)} s, results in {out}")
+sys.exit(0 if ok and not failed else 1)

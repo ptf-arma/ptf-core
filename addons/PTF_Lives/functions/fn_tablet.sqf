@@ -26,6 +26,13 @@ private _status = {
 		default {""};
 	}
 };
+// "Down", "2 bodies returned", or both
+private _note = {
+	params ["_st", "_returned"];
+	([_st call _status, ["", [format ["%1 bodies returned", _returned], "1 body returned"] select (_returned isEqualTo 1)] select (_returned > 0)] select {_x isNotEqualTo ""}) joinString " · "
+};
+private _total = 0;
+{_total = _total + (_x param [5, 0])} forEach _table;
 private _tone = {
 	if (!_on) exitWith {""};
 	["ok", "acc", "bad"] select ([2, 1, 0] find (_this max 0 min 2))
@@ -41,18 +48,18 @@ if (_what isEqualTo "widget") exitWith {
 		["unit", "left"],
 		["tone", [_mine call _tone, ""] select (_mine < 0)],
 		["note", switch (true) do {
-			case (_mine isEqualTo 0): {"Spectating until an admin gives you a life"};
+			case (_mine isEqualTo 0): {"Back if your body is returned or an admin gives a life"};
 			case (_mine isEqualTo 1): {"Last life"};
 			default {""};
 		}],
 		["empty", "No players yet"],
 		["rows", _table apply {
-			_x params ["_uid", "_name", "_lives", "_st"];
+			_x params ["_uid", "_name", "_lives", "_st", "", ["_returned", 0]];
 			createHashMapFromArray [
 				["label", _name],
 				["value", str _lives],
 				["tone", _lives call _tone],
-				["note", _st call _status],
+				["note", [_st, _returned] call _note],
 				["me", _uid isEqualTo _me]
 			]
 		}]
@@ -87,16 +94,20 @@ if (_what isEqualTo "tab") exitWith {
 				["max", 50]
 			],
 			createHashMapFromArray [
+				["type", "note"],
+				["text", format ["Bodies returned this mission: %1", _total]]
+			],
+			createHashMapFromArray [
 				["type", "list"],
 				["title", "Players"],
 				["search", true],
 				["empty", "No players yet"],
 				["rows", _table apply {
-					_x params ["_uid", "_name", "_lives", "_st"];
+					_x params ["_uid", "_name", "_lives", "_st", "", ["_returned", 0]];
 					createHashMapFromArray [
 						["key", _uid],
 						["label", _name],
-						["note", _st call _status],
+						["note", [_st, _returned] call _note],
 						["value", str _lives],
 						["tone", _lives call _tone],
 						["actions", [
