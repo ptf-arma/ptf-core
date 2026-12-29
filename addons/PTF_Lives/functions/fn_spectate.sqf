@@ -56,12 +56,23 @@ if (_mode) then {
 	};
 	if (missionNamespace getVariable ["PTF_Lives_menuAway", false]) then {
 		PTF_Lives_menuAway = false;
-		// once ACE's screen is gone: closing it closes the map too
+		// Once ACE's screen is gone (closing it closes the map too), open the menu
+		// again, with its own auto-respawn on: 10 s to pick a position, then they
+		// are back without a click. The timer starts when the menu is up, and stays
+		// out of reach until then (fn_clientInit).
 		[] spawn {
 			private _t = time + 5;
 			waitUntil {sleep 0.1; isNull (findDisplay 60000) || {time > _t}};
-			sleep 0.5;
-			if (!alive player) then {["open"] call BIS_fnc_showRespawnMenu};
+			if (alive player || {PTF_Lives_spectating}) exitWith {};
+			uiNamespace setVariable ["BIS_RscRespawnControls_skipBlackOut", true];
+			["open"] call BIS_fnc_showRespawnMenu;
+			_t = time + 5;
+			waitUntil {sleep 0.1; missionNamespace getVariable ["BIS_RscRespawnControlsMap_shown", false] || {time > _t}};
+			uiNamespace setVariable ["BIS_RscRespawnControls_skipBlackOut", nil];
+			if (alive player || {PTF_Lives_spectating}) exitWith {};
+			PTF_Lives_autoOn = true; // put back once they are alive (fn_clientInit)
+			uiNamespace setVariable ["BIS_RscRespawnControls_autorespawn", true];
+			setPlayerRespawnTime 10;
 		};
 	};
 };

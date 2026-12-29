@@ -1,7 +1,8 @@
 /*
 	Server: the book of lives and everything that changes it.
 
-	PTF_Lives_book: SteamID -> [name, lives, charges]. "charges" counts the lives
+	PTF_Lives_book: SteamID -> [name, lives, charges, bodies returned (none: 0)].
+	"charges" counts the lives
 	this player has used, so a client can tell when the server has seen a death.
 	A player keeps their entry when they leave, so rejoining keeps their count;
 	it starts at the starting value the first time they join.
@@ -9,14 +10,23 @@
 	Published to everyone (fn_publish):
 	  PTF_Lives_on      Lives switched on
 	  PTF_Lives_start   lives a player gets the first time they join
-	  PTF_Lives_table   [[uid, name, lives, status, charges], ...], by name
+	  PTF_Lives_table   [[uid, name, lives, status, charges, bodies returned
+	                    this mission, and in all missions], ...], by name
 	  PTF_Lives_admins  SteamIDs of the players who may change them
 */
 PTF_Lives_book = createHashMap;
 PTF_Lives_billet = createHashMap; // SteamID -> [has "Manage lives" on Billet, when asked]
+PTF_Lives_askedNow = createHashMap; // SteamID -> when Billet was last asked for a waiting request
+PTF_Lives_waiting = createHashMap;  // SteamID -> the admin requests waiting for that answer (fn_admin)
 PTF_Lives_asked = createHashMap;  // SteamID -> when the player last asked for a Billet check
 PTF_Lives_pools = createHashMap;  // vanilla respawn ticket pool variable -> its full value
+PTF_Lives_ever = createHashMap;    // SteamID -> [name, bodies returned in all missions], from the profile
+{
+	if (_x isEqualTypeParams ["", "", 0]) then {PTF_Lives_ever set [_x select 0, [_x select 1, _x select 2]]};
+} forEach (profileNamespace getVariable ["PTF_Lives_returnedEver", []]);
+PTF_Lives_saved = [];             // what fn_save last wrote
 PTF_Lives_sent = [];
+PTF_Lives_allOut = false;         // everyone connected is out of lives, and has been told
 PTF_Lives_on = false;
 PTF_Lives_start = 3;
 
@@ -33,6 +43,8 @@ PTF_Lives_start = 3;
 		_x params ["_uid", "", "", "_name"];
 		if !(_uid in PTF_Lives_book) then {PTF_Lives_book set [_uid, [_name, PTF_Lives_start, 0]]};
 	} forEach (call PTF_Lives_fnc_users);
+	call PTF_Lives_fnc_restore;
+	PTF_Lives_ready = true;
 	call PTF_Lives_fnc_publish;
 	diag_log format ["[PTF_Lives] ready: %1, %2 lives each", ["off", "on"] select PTF_Lives_on, PTF_Lives_start];
 }] call CBA_fnc_addEventHandler;
@@ -53,10 +65,8 @@ addMissionEventHandler ["PlayerConnected", {
 
 // Dying uses a life. That includes the pause menu's Respawn, which kills the unit.
 // Whose body it was comes from the tag fn_publish and fn_hello put on each
-// player's living body: on a dedicated server the engine can no longer name the
-// player of a body that just died (tested 2026-11-10: deaths went uncounted).
-// The player's own game also reports its death (fn_died); either way it is
-// counted once (fn_charge).
+// player's living body, else from the engine. The player's own game also reports
+// its death (fn_died); either way it is counted once (fn_charge).
 addMissionEventHandler ["EntityKilled", {
 	params ["_unit"];
 	if !(_unit isKindOf "CAManBase") exitWith {};
@@ -67,6 +77,9 @@ addMissionEventHandler ["EntityKilled", {
 	if (_uid isEqualTo "") exitWith {};
 	[_unit, _uid, "died"] call PTF_Lives_fnc_charge;
 }];
+
+// A player's body in an ACE body bag can be brought back for their life.
+["ace_placedInBodyBag", {_this call PTF_Lives_fnc_bagged}] call CBA_fnc_addEventHandler;
 
 // Leaving while unconscious uses a life; leaving while conscious doesn't.
 addMissionEventHandler ["HandleDisconnect", {
@@ -84,15 +97,26 @@ addMissionEventHandler ["HandleDisconnect", {
 // A body retired for having no lives (fn_retire) goes once the player respawns.
 addMissionEventHandler ["EntityRespawned", {
 	params ["", "_old"];
-	if (_old getVariable ["PTF_Lives_ghost", false]) then {deleteVehicle _old};
+	if (!isNull _old && {(_old getVariable ["PTF_Lives_ghost", objNull]) isEqualTo _old}) then {deleteVehicle _old};
 }];
 
 // Billet's answer to "may this player manage lives?" (blk_main's fn_role).
 [missionNamespace, "blk_role", {
-	params ["_uid", "_kind", "_allowed"];
+	params ["_uid", "_kind", "_allowed", ["_reason", ""]];
 	if (_kind isNotEqualTo "lives_role") exitWith {};
-	PTF_Lives_billet set [_uid, [_allowed, diag_tickTime]];
+	// Billet not answering isn't a no: someone it said yes for keeps it
+	private _noAnswer = !_allowed && {!(_reason in ["", "not_member", "not_linked"])};
+	if (!_noAnswer || {!(_uid in PTF_Lives_billet)}) then {PTF_Lives_billet set [_uid, [_allowed, diag_tickTime]]};
 	call PTF_Lives_fnc_publish;
+	// what they asked for while we didn't know (fn_admin)
+	private _requests = PTF_Lives_waiting getOrDefault [_uid, []];
+	if (_requests isEqualTo []) exitWith {};
+	PTF_Lives_waiting deleteAt _uid;
+	if (_allowed) then {
+		{_x call PTF_Lives_fnc_apply} forEach _requests;
+	} else {
+		["refused"] remoteExecCall ["PTF_Lives_fnc_notify", (_requests select 0) select 4];
+	};
 }] call BIS_fnc_addScriptedEventHandler;
 
 // Once a second: keep the vanilla side ticket pool from running out while Lives
@@ -120,5 +144,8 @@ addMissionEventHandler ["EntityRespawned", {
 			} forEach [[missionNamespace, ""], [west, "WEST"], [east, "EAST"], [resistance, "GUER"], [civilian, "CIV"]];
 		};
 		if (_tick % 2 == 0) then {call PTF_Lives_fnc_publish};
+		// not before the last session's lives have been read back
+		if (_tick % 5 == 0 && {!isNil "PTF_Lives_ready"}) then {call PTF_Lives_fnc_save};
+		if (_tick % 30 == 0) then {call PTF_Lives_fnc_recheck};
 	};
 };

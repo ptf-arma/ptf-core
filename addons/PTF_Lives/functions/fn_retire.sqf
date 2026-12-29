@@ -7,7 +7,8 @@
 	Params: [unit, SteamID]
 */
 params ["_unit", "_uid"];
-_unit setVariable ["PTF_Lives_charged", _uid];
-_unit setVariable ["PTF_Lives_ghost", true];
+// both name the body, as respawn copies them to the next one (fn_charge)
+_unit setVariable ["PTF_Lives_charged", [_uid, _unit]];
+_unit setVariable ["PTF_Lives_ghost", _unit];
 hideObjectGlobal _unit;
 _unit setDamage 1;

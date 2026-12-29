@@ -14,6 +14,7 @@
 */
 PTF_Lives_holding = false;     // respawn timer held
 PTF_Lives_spectating = false;
+PTF_Lives_autoOn = false;      // that menu's auto-respawn switched on by us
 PTF_Lives_menuAway = false;    // the mission's respawn menu put away (fn_spectate)
 PTF_Lives_death = [-1, 0, false]; // [time of death, charges then, held at once]
 PTF_Lives_delay = getMissionConfigValue ["respawnDelay", 0];
@@ -21,7 +22,7 @@ PTF_Lives_delay = getMissionConfigValue ["respawnDelay", 0];
 addMissionEventHandler ["EntityKilled", {
 	params ["_unit"];
 	if (_unit isNotEqualTo player) exitWith {};
-	// the server counts it too; this covers a death it can't put a name to
+	// the server counts it too, whichever hears of it first (fn_charge)
 	[_unit] remoteExecCall ["PTF_Lives_fnc_died", 2];
 	private _mine = call PTF_Lives_fnc_mine;
 	private _hold = (missionNamespace getVariable ["PTF_Lives_on", false]) && {(_mine param [2, 99]) <= 1};
@@ -41,6 +42,7 @@ addMissionEventHandler ["EntityRespawned", {
 [] spawn {
 	waitUntil {sleep 0.5; !isNull player};
 	[] remoteExecCall ["PTF_Lives_fnc_hello", 2];
+	if (missionNamespace getVariable ["PTF_Lives_restored", false]) then {["restored"] call PTF_Lives_fnc_notify};
 	private _lastCharges = -1;
 	while {true} do {
 		sleep 0.5;
@@ -57,6 +59,11 @@ addMissionEventHandler ["EntityRespawned", {
 
 		if (alive player) then {
 			PTF_Lives_holding = false;
+			// the respawn menu's auto-respawn was for coming back from no lives only
+			if (PTF_Lives_autoOn) then {
+				PTF_Lives_autoOn = false;
+				uiNamespace setVariable ["BIS_RscRespawnControls_autorespawn", false];
+			};
 			if (PTF_Lives_spectating) then {[false] call PTF_Lives_fnc_spectate};
 		} else {
 			PTF_Lives_death params ["_at", "_chargesThen", "_heldAtOnce"];
@@ -69,13 +76,13 @@ addMissionEventHandler ["EntityRespawned", {
 				};
 				if (_settled) then {[["keep", true] select !PTF_Lives_spectating] call PTF_Lives_fnc_spectate};
 			} else {
-				// a respawn menu coming back needs a moment to pick a position in
-				private _pick = [1, 5] select PTF_Lives_menuAway;
+				// a respawn menu coming back sets the timer itself once it is up
+				private _menu = PTF_Lives_menuAway;
 				if (PTF_Lives_spectating) then {[false] call PTF_Lives_fnc_spectate};
 				if (PTF_Lives_holding) then {
 					PTF_Lives_holding = false;
-					// what is left of the mission's delay, at least a second (or five)
-					setPlayerRespawnTime ((PTF_Lives_delay - (time - _at)) max _pick);
+					// what is left of the mission's delay, at least a second
+					if (!_menu) then {setPlayerRespawnTime ((PTF_Lives_delay - (time - _at)) max 1)};
 				};
 			};
 		};

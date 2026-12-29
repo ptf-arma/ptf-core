@@ -1,0 +1,12 @@
+author = "PTF Lives test";
+onLoadName = "PTF Lives multiplayer test";
+skipLobby = 1;
+joinUnassigned = 0;
+disabledAI = 1;
+cba_settings_hasSettingsFile = 1;
+respawn = "BASE";
+respawnDelay = 3;
+respawnOnStart = -1;
+// as PTF missions have it: a full-screen menu to pick a position in
+respawnTemplates[] = {"MenuPosition", "Counter"};
+class Header { gameType = "Coop"; minPlayers = 1; maxPlayers = 2; };
