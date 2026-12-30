@@ -18,14 +18,25 @@ class CfgPatches
 		units[] = {"PTF_Lives_CCP"};
 		weapons[] = {};
 		requiredVersion = 2.20;
-		requiredAddons[] = {"A3_Functions_F", "cba_main", "cba_settings", "PTF_Main", "A3_Props_F_Enoch_Military_Camps"};
+		requiredAddons[] = {"A3_Functions_F", "cba_main", "cba_settings", "PTF_Main", "A3_Props_F_Enoch_Military_Camps", "ace_dragging", "ace_medical_treatment"};
 		author = "PTF";
 	};
 };
 
-// Where body bags are turned in (fn_atCcp), for Eden and Zeus.
 class CfgVehicles
 {
+	// ACE only lets body bags be dragged: let them be carried too, crosswise in
+	// front of the carrier. The blue, white and old bags inherit this.
+	class MapBoard_altis_F;
+	class ACE_bodyBagObject: MapBoard_altis_F
+	{
+		ace_dragging_canCarry = 1;
+		ace_dragging_carryPosition[] = {0, 0.53, 1};
+		ace_dragging_carryDirection = 90;
+		ace_dragging_ignoreWeightCarry = 1;
+	};
+
+	// Where body bags are turned in (fn_atCcp), for Eden and Zeus.
 	class Land_PortableCabinet_01_medical_F;
 	class PTF_Lives_CCP: Land_PortableCabinet_01_medical_F
 	{
