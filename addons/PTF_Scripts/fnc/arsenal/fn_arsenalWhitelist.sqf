@@ -93,7 +93,11 @@ private _rifles = [
 	"lot_m1014_cqb_olive",
 	"lot_m1014_cqb_sand",
 	"Peral_M4A1_SOPMOD",
-	"Peral_M4A1_Magpul"
+	"Peral_M4A1_Magpul",
+	"SOLGW_MK1_CTR_GREY",
+	"SOLGW_MK1_CTR_FDE",
+	"SOLGW_MK1_145_CTR_GREY",
+	"SOLGW_MK1_145_CTR_FDE"
 ];
 
 private _launchers = [
@@ -248,7 +252,15 @@ private _attachments = [
 	"mars_lc_RangeFinder_left",
 	"mars_lc_RangeFinder_right_alt",
 	"mars_lc_RangeFinder_right",
-	"scout_pro_flashlight"
+	"scout_pro_flashlight",
+	"mk1_side1_IR",
+	"mk1_side2_IR",
+	"mk1_side3_IR",
+	"mk1_side4_IR",
+	"isky_rc4_blk",
+	"isky_rc4_tan",
+	"isky_mod3",
+	"isky_idhandstop"
 ];
 
 // Backpacks, Uniforms, Vests, Helmets, Glasses,
