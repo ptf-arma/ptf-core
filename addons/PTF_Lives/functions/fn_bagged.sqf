@@ -3,8 +3,9 @@
 	If it was a player's, the bag remembers whose, by name and SteamID, wherever it
 	is carried, loaded or flown. Turning it in is fn_turnIn.
 
-	PTF_Lives_body on the bag, public: [SteamID, name, it cost them a life]. The
-	last is false for a death while Lives was off: there is no life to give back.
+	PTF_Lives_body on the bag, public: [SteamID, name, it cost them a life, the
+	death's number in the log]. The third is false for a death while Lives was off:
+	there is no life to give back.
 
 	Params: [body, bag, it went into a grave instead]
 */
@@ -17,5 +18,9 @@ private _name = (PTF_Lives_book getOrDefault [_uid, [name _body]]) select 0;
 // someone bagged while unconscious dies of it, and may be charged after this
 // (fn_charge then fills in the last one)
 _body setVariable ["PTF_Lives_bag", _bag];
-_bag setVariable ["PTF_Lives_body", [_uid, _name, (_body getVariable ["PTF_Lives_cost", objNull]) isEqualTo _body], true];
+(_body getVariable ["PTF_Lives_deathId", []]) params [["_whose", objNull], ["_id", 0]];
+private _cost = _whose isEqualTo _body;
+if (!_cost) then {_id = 0};
+_bag setVariable ["PTF_Lives_body", [_uid, _name, _cost, _id], true];
+if (_id in PTF_Lives_bodies) then {(PTF_Lives_bodies get _id) set [2, _bag]};
 diag_log format ["[PTF_Lives] %1's body was bagged", _name];

@@ -48,6 +48,8 @@ if (_oldAdmins isNotEqualTo _admins) then {
 };
 PTF_Lives_sent = [PTF_Lives_on, PTF_Lives_start, _table, _admins];
 
+[_users, _admins, (_table select {(_x select 3) isEqualTo "out"}) apply {_x select 0}] call PTF_Lives_fnc_track;
+
 // Nobody left to play: say how an admin, dead like the rest, can fix it. Once.
 private _here = _table select {(_x select 3) isNotEqualTo "away"};
 private _allOut = _here isNotEqualTo [] && {_here findIf {(_x select 3) isNotEqualTo "out"} < 0};

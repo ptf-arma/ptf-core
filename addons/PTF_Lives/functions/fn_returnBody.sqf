@@ -1,6 +1,7 @@
 /*
 	Server: a player's body has been turned in. Its player gets the life back that
-	this death cost them, once: the bag is taken away. If they were out of lives,
+	this death cost them, once: the bag is taken away, and a death an admin has
+	already refunded earns nothing more. If they were out of lives,
 	they respawn on their own. Whoever turned it in gets the credit, counted for
 	this mission and, kept in the server's profile, for all missions.
 
@@ -9,7 +10,7 @@
 params ["_bag", "_by"];
 private _body = _bag getVariable ["PTF_Lives_body", []];
 if (_body isEqualTo []) exitWith {};
-_body params ["_uid", "_name", "_cost"];
+_body params ["_uid", "_name", "_cost", ["_id", 0]];
 // at once, so two people finishing together can't both hand in the same bag
 _bag setVariable ["PTF_Lives_body", nil, true];
 deleteVehicle _bag;
@@ -22,7 +23,14 @@ profileNamespace setVariable ["PTF_Lives_returnedEver", (keys PTF_Lives_ever) ap
 saveProfileNamespace;
 
 private _entry = PTF_Lives_book getOrDefault [_uid, []];
-private _back = _cost && {_entry isNotEqualTo []};
+private _death = PTF_Lives_log select {(_x select 0) isEqualTo _id} param [0, []];
+private _back = _cost && {_entry isNotEqualTo []} && {(_death param [6, 0]) isEqualTo 0};
+PTF_Lives_bodies deleteAt _id;
+if (_back && {_death isNotEqualTo []}) then {
+	_death set [6, 2];
+	_death set [7, _byName];
+	PTF_Lives_logVersion = PTF_Lives_logVersion + 1;
+};
 if (_back) then {_entry set [1, ((_entry select 1) + 1) min 99]};
 diag_log format ["[PTF_Lives] %1 returned %2's body%3", _byName, _name, ["", format [": %1 lives", _entry param [1, 0]]] select _back];
 

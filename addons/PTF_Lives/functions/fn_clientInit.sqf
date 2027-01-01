@@ -59,6 +59,7 @@ addMissionEventHandler ["EntityRespawned", {
 
 		if (alive player) then {
 			PTF_Lives_holding = false;
+			PTF_Lives_myBody = []; // the last death's (fn_track)
 			// the respawn menu's auto-respawn was for coming back from no lives only
 			if (PTF_Lives_autoOn) then {
 				PTF_Lives_autoOn = false;
