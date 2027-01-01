@@ -26,6 +26,12 @@ PTF_Lives_ever = createHashMap;    // SteamID -> [name, bodies returned in all m
 } forEach (profileNamespace getVariable ["PTF_Lives_returnedEver", []]);
 PTF_Lives_saved = [];             // what fn_save last wrote
 PTF_Lives_sent = [];
+PTF_Lives_log = [];               // deaths that used a life, oldest first (fn_charge, fn_track)
+PTF_Lives_nextId = 1;
+PTF_Lives_logVersion = 0;         // goes up whenever the log changes
+PTF_Lives_logSent = createHashMap;  // admin's SteamID -> [network owner, version they have]
+PTF_Lives_bodies = createHashMap;   // death's number -> [SteamID, corpse, bag]
+PTF_Lives_bodySent = createHashMap; // SteamID -> [what fn_track last sent, network owner, when]
 PTF_Lives_allOut = false;         // everyone connected is out of lives, and has been told
 PTF_Lives_on = false;
 PTF_Lives_start = 3;
@@ -68,15 +74,27 @@ addMissionEventHandler ["PlayerConnected", {
 // player's living body, else from the engine. The player's own game also reports
 // its death (fn_died); either way it is counted once (fn_charge).
 addMissionEventHandler ["EntityKilled", {
-	params ["_unit"];
+	params ["_unit", "_killer", "_instigator"];
 	if !(_unit isKindOf "CAManBase") exitWith {};
 	// not an AI a Zeus is remote-controlling
 	if !(isNull (_unit getVariable ["bis_fnc_moduleRemoteControl_owner", objNull])) exitWith {};
 	private _uid = _unit getVariable ["PTF_Lives_uid", ""];
 	if (_uid isEqualTo "") then {_uid = getPlayerUID _unit};
 	if (_uid isEqualTo "") exitWith {};
+	// ACE's own report says more, if it got here first
+	if (((_unit getVariable ["PTF_Lives_why", []]) param [0, objNull]) isNotEqualTo _unit) then {
+		[_unit, "", _killer, _instigator] call PTF_Lives_fnc_cause;
+	};
 	[_unit, _uid, "died"] call PTF_Lives_fnc_charge;
 }];
+
+// What killed them, as ACE knows it: the engine often names nobody for a death by wounds.
+["ace_killed", {
+	params ["_unit", "_cause", "_killer", "_instigator"];
+	if (!isNull _unit && {!isNil {_unit getVariable "PTF_Lives_uid"}}) then {
+		[_unit, _cause, _killer, _instigator] call PTF_Lives_fnc_cause;
+	};
+}] call CBA_fnc_addEventHandler;
 
 // A player's body in an ACE body bag can be brought back for their life.
 ["ace_placedInBodyBag", {_this call PTF_Lives_fnc_bagged}] call CBA_fnc_addEventHandler;

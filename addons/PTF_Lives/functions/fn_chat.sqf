@@ -10,6 +10,8 @@
 	#lives add <who> [n]       give lives (one if no number)
 	#lives take <who> [n]      take lives
 	#lives set <who> <n>       set lives
+	#lives deaths              the last deaths, and what killed them
+	#lives refund <who>        give back the life their latest death used
 	#lives start <n>           lives new players start with
 	#lives reset               everyone back to the starting lives
 	#lives on / off
@@ -28,6 +30,7 @@ switch (_cmd) do {
 	case "on": {["on", "", "1", true] call _send};
 	case "off": {["on", "", "0", true] call _send};
 	case "reset": {["reset", "", "", true] call _send};
+	case "deaths": {["deaths", "", "", true] call _send};
 	case "start": {["start", "", _words param [1, ""], true] call _send};
 	case "list": {
 		private _names = _table apply {format ["%1 %2", _x select 1, _x select 2]};
@@ -42,8 +45,9 @@ switch (_cmd) do {
 	case "give";
 	case "take";
 	case "sub";
+	case "refund";
 	case "set": {
-		private _action = switch (_cmd) do {case "take"; case "sub": {"sub"}; case "set": {"set"}; default {"add"}};
+		private _action = switch (_cmd) do {case "take"; case "sub": {"sub"}; case "set": {"set"}; case "refund": {"refund"}; default {"add"}};
 		private _who = _words select [1];
 		// a last word that is only digits is the number of lives
 		private _n = "";
@@ -53,6 +57,7 @@ switch (_cmd) do {
 			_who deleteAt (count _who - 1);
 		};
 		private _name = toLower (_who joinString " ");
+		if (_action isEqualTo "refund" && {_name in ["", "all"]}) exitWith {"type #lives refund <name or me>" call _say};
 		if (_name isEqualTo "" || {_action isEqualTo "set" && {_n isEqualTo ""}}) exitWith {
 			(["type #lives add <name, me or all>", "type #lives set <name, me or all> <number>"] select (_action isEqualTo "set")) call _say;
 		};
@@ -73,6 +78,6 @@ switch (_cmd) do {
 		} else {
 			(format ["you have %1", _mine param [2, "none listed yet"]]) call _say;
 		};
-		"#lives list, #lives bodies. Admins: #lives add, take or set <name, me or all> <number>, start <number>, reset, on, off" call _say;
+		"#lives list, #lives bodies. Admins: #lives add, take or set <name, me or all> <number>, refund <name>, deaths, start <number>, reset, on, off" call _say;
 	};
 };

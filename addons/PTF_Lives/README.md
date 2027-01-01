@@ -15,6 +15,11 @@ admin gives you one back.
   they hear the people around the spectator camera, and living players can't hear them
   (other spectators can). As soon as they have a life again, they respawn on their own, through
   the mission's normal respawn (its positions, menu and loadouts).
+- While they spectate, a panel at the top of the screen follows their body: **In the field,
+  Bagged, On its way, Turn in**, with its grid, who or what is carrying it, and the nearest
+  living player. A button takes the camera to it, and it is marked "Your body" in the world.
+  If nothing is left to bring back (the body was deleted, buried, or lost in a restart), it says
+  an admin has to give them a life.
 - A player who comes back after running out is put straight back into the spectator.
 - While Lives is **off**, dying is free, and anyone spectating for lack of lives respawns.
 - While Lives is **on**, the vanilla side ticket pool (the Respawn Tickets module) is kept
@@ -23,7 +28,7 @@ admin gives you one back.
 ## After a crash or restart
 
 If the same mission starts again on the same server within 6 hours, it carries on with everyone's
-lives, returned bodies, the starting value and whether Lives was on. Players are told, and an
+lives, returned bodies, the death log, the starting value and whether Lives was on. Players are told, and an
 admin can start fresh with `#lives reset`. Lives are saved in the server's profile every 5 s.
 
 ## Bringing a body back
@@ -66,7 +71,20 @@ Admins get a **Lives** tab on the tablet's left rail:
 
 - switch Lives on or off,
 - set the starting lives for players joining for the first time from now on,
-- give (+) or take (-) a life from any player, including players who have left.
+- give (+) or take (-) a life from any player, including players who have left,
+- see every death that used a life, and **Refund** the unfair ones.
+
+### The death log
+
+The **Deaths** list on the tab has the latest 50, newest first: who, the in-game time, the
+grid, and what killed them, such as `killed, by Rifleman, 212 m`, `died of wounds, by ...`, or
+`killed, no attacker, in MH-60M`. No attacker means a fall, a crash, the pause menu's Respawn
+or a glitch. A player's name is shown if it was friendly fire. The search box filters it too.
+
+**Refund** gives that life back, once. Each death pays out only once in all: a refunded death's
+body earns nothing when it is turned in (it still counts as returned), and a death whose body
+came back can't be refunded. Only admins' games are sent the log. `#lives reset` clears it.
+Deaths while Lives is off aren't listed, as they cost nothing.
 
 ### While dead or spectating
 
@@ -80,8 +98,10 @@ The tablet can't be opened then, so admins can also type in chat:
 | `#lives add <who> [number]` | give lives, one if no number |
 | `#lives take <who> [number]` | take lives |
 | `#lives set <who> <number>` | set lives |
+| `#lives deaths` | the last six deaths, and what killed them |
+| `#lives refund <who>` | give back the life their latest death used |
 | `#lives start <number>` | starting lives for new players |
-| `#lives reset` | everyone back to the starting lives, returned bodies to 0 |
+| `#lives reset` | everyone back to the starting lives, returned bodies to 0, the death log cleared |
 | `#lives on`, `#lives off` | switch Lives on or off |
 
 `<who>` is a name or part of one, `me`, or `all` (everyone connected). When everyone connected
@@ -148,6 +168,8 @@ class CfgRemoteExec {
 | A fresh body with no lives behind it is hidden and killed, at no cost | server | `fn_hello`, `fn_retire` |
 | Holding a player dead (the respawn timer set out of reach, as the vanilla Tickets template does) and the spectator | client | `fn_clientInit`, `fn_spectate` |
 | Body bags: whose it is (`fn_bagged`), turning it in (`fn_turnIn`, `fn_returnBody`), the interactions and the collection points | server, client | `fn_initBags`, `fn_atCcp` |
+| The death log: what killed them (`fn_cause`), the entry (`fn_charge`), sent to admins only (`fn_track`) | server | `fn_cause`, `fn_charge`, `fn_track` |
+| How close a body is to being back, sent to its player only (`fn_track`), and the spectator panel | server, client | `fn_track`, `fn_panel` |
 | Changing lives: who may (`fn_admin`), then the change (`fn_apply`) | server | `fn_admin`, `fn_apply` |
 | The `#lives` chat command and Zeus | client | `fn_chat`, `fn_initZeus` |
 | The tablet's Home panel and Lives tab | client | `fn_tablet` (through Billet's add-on slot, `class blk_tabletApps` in `config.cpp`) |
@@ -179,7 +201,8 @@ game window land in `.hemttout/mp-test/lives-ui`.
 python tools/lives-test/run.py
 ```
 
-Multiplayer, in the background, about 3 minutes: a dedicated server and your own game. Deaths
+Multiplayer, in the background, about 4 minutes: a dedicated server and your own game. Deaths
 with Lives off and on, running out, a dead admin giving themselves a life in chat, respawning,
-the other commands, a body bagged, flown and turned in, a crash while unconscious and the rejoin. Results land in
+the other commands, a body bagged, flown and turned in, the death log and refunds, the spectator's
+body panel, a crash while unconscious and the rejoin. Results land in
 `.hemttout/mp-test/lives`.

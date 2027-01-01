@@ -31,6 +31,7 @@ if (_mode isEqualTo "keep") exitWith {
 	if (_ace && {isNull (findDisplay 60000)} && {!isNull (findDisplay 46)} && {!(call _menuUp)}) then {
 		[true] call ace_spectator_fnc_ui;
 	};
+	["show"] call PTF_Lives_fnc_panel;
 };
 
 PTF_Lives_spectating = _mode;
@@ -47,6 +48,7 @@ if (_mode) then {
 		["Initialize", [player, [], true]] call BIS_fnc_EGSpectator;
 	};
 } else {
+	["hide"] call PTF_Lives_fnc_panel;
 	if (_ace) then {
 		// ACE removes its icons only if its own screen is still up, so make sure it is
 		if (isNull (findDisplay 60000) && {!isNull (findDisplay 46)}) then {[true] call ace_spectator_fnc_ui};

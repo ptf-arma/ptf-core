@@ -10,6 +10,9 @@
 	  ["set", <SteamID or "all">, <n>]             exactly that many (0-99)
 	  ["start", "", <n>]       lives for players joining from now on (1-50)
 	  ["reset", "", ""]        everyone back to the starting lives, returned bodies to 0
+	  ["refund", <"d" and a death's number, or a SteamID for their latest>, ""]
+	                           give back the life a death used, once
+	  ["deaths", "", ""]       tell the admin the last deaths, in chat
 	  ["on", "", "1" or "0"]   switch Lives on or off. Off, dying is free and
 	                           anyone spectating for lack of lives respawns.
 	say: tell the admin what was done (chat and Zeus; the tablet shows it)
@@ -46,9 +49,43 @@ switch (_action) do {
 			};
 		} forEach _uids;
 	};
+	case "refund": {
+		private _i = -1;
+		{
+			if ((_key isEqualTo format ["d%1", _x select 0]) || {(_x select 1) isEqualTo _key && {(_x select 6) isEqualTo 0}}) then {_i = _forEachIndex};
+		} forEach PTF_Lives_log;
+		if (_i < 0) exitWith {_done = "No death of theirs to refund."};
+		private _death = PTF_Lives_log select _i;
+		_death params ["", "_who", "_name", "_at", "", "", "_state"];
+		private _entry = PTF_Lives_book getOrDefault [_who, []];
+		if (_state isNotEqualTo 0 || {_entry isEqualTo []}) exitWith {_done = "That life was already given back."};
+		_death set [6, 1];
+		_death set [7, _admin];
+		PTF_Lives_logVersion = PTF_Lives_logVersion + 1;
+		// the body earns nothing now (fn_returnBody), so nobody has to wait for it
+		PTF_Lives_bodies deleteAt (_death select 0);
+		_entry set [1, ((_entry select 1) + 1) min 99];
+		_done = format ["Refunded %1's death at %2. They have %3.", _name, _at, [format ["%1 lives", _entry select 1], "1 life"] select ((_entry select 1) isEqualTo 1)];
+		diag_log format ["[PTF_Lives] %1 refunded %2's death at %3: %4 lives", _admin, _name, _at, _entry select 1];
+		private _users = call PTF_Lives_fnc_users;
+		private _u = _users findIf {(_x select 0) isEqualTo _who};
+		if (_u >= 0) then {["refund", _entry select 1, _admin] remoteExecCall ["PTF_Lives_fnc_notify", (_users select _u) select 1]};
+	};
+	case "deaths": {
+		private _last = PTF_Lives_log select [(count PTF_Lives_log - 6) max 0, 6];
+		{
+			_x params ["", "", "_name", "_at", "_grid", "_text", "_state"];
+			["text", 0, format ["%1 %2, grid %3: %4%5", _at, _name, _grid, _text, ["", " (refunded)", " (body returned)"] select _state]] remoteExecCall ["PTF_Lives_fnc_notify", _owner];
+		} forEach _last;
+		if (_last isEqualTo []) then {_done = "No deaths yet."};
+	};
 	case "reset": {
 		// lives used stays: players' games watch it to notice a death (fn_clientInit)
 		{_y set [1, PTF_Lives_start]; _y set [3, 0]} forEach PTF_Lives_book;
+		// those deaths are settled: a refund on top would be a life too many
+		PTF_Lives_log = [];
+		PTF_Lives_bodies = createHashMap;
+		PTF_Lives_logVersion = PTF_Lives_logVersion + 1;
 		_done = format ["Everyone is back to %1 lives.", PTF_Lives_start];
 		diag_log format ["[PTF_Lives] %1 reset everyone to %2 lives", _admin, PTF_Lives_start];
 	};

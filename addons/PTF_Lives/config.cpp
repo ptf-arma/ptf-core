@@ -63,6 +63,9 @@ class CfgFunctions
 			class charge {};
 			class died {};
 			class retire {};
+			class cause {};
+			class track {};
+			class panel {};
 			class publish {};
 			class isAdmin {};
 			class callerUid {};

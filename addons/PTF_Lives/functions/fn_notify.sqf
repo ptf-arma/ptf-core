@@ -6,6 +6,8 @@
 	  "left"     lives left after using one
 	  "out"      none left: spectating
 	  "add"      an admin gave one ("sub": took one)
+	  "refund"   an admin gave back the life a death used
+	  "text"     a line for the chat only (the text is in place of the name)
 	  "switched" Lives switched on (1) or off (0)
 	  "changed"  an admin set them to something else
 	  "returned" someone turned this player's body in
@@ -31,6 +33,8 @@ private _text = switch (_kind) do {
 	case "sub": {format ["%1 took a life. %2 left.", _by, _lives]};
 	case "changed": {format ["%1 changed your lives. %2 left.", _by, _lives]};
 	case "returned": {format ["%1 brought your body back. %2 left.", _by, _lives]};
+	case "refund": {format ["%1 refunded your death. %2 left.", _by, _lives]};
+	case "text": {_by};
 	case "restored": {"Carried on from before the restart. An admin can type #lives reset to start fresh."};
 	case "done": {_by};
 	case "allOut": {"Everyone is out of lives. An admin can type #lives add all in chat."};
@@ -40,4 +44,4 @@ private _text = switch (_kind) do {
 };
 if (_text isEqualTo "") exitWith {};
 systemChat format ["Lives: %1", _text];
-if (!isNil "CBA_fnc_notify") then {[["Lives", 1.2], [_text]] call CBA_fnc_notify};
+if (_kind isNotEqualTo "text" && {!isNil "CBA_fnc_notify"}) then {[["Lives", 1.2], [_text]] call CBA_fnc_notify};

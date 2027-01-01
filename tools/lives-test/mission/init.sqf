@@ -52,6 +52,12 @@ if (!hasInterface) exitWith {};
 		{
 			PTF_Lives_book set [_x select 0, [_x select 1, _x select 2, 0]];
 		} forEach [["76561198000000011", "Cpl. A. Reyes", 3], ["76561198000000012", "LCpl. J. Okafor", 1], ["76561198000000013", "Pvt. M. Lindqvist", 0], ["76561198000000014", "Sgt. D. Kowalski", 2]];
+		PTF_Lives_log = [
+			[1, "76561198000000013", "Pvt. M. Lindqvist", "14:02", "043128", "killed, by Rifleman, 212 m", 0, ""],
+			[2, "76561198000000012", "LCpl. J. Okafor", "14:09", "044131", "died of wounds, by Autorifleman, 96 m", 2, "Sgt. D. Kowalski"],
+			[3, "76561198000000012", "LCpl. J. Okafor", "14:31", "051120", "killed, no attacker, in MH-60M Black Hawk", 0, ""]
+		];
+		PTF_Lives_logVersion = 1;
 		call PTF_Lives_fnc_publish;
 		sleep 1;
 		(format ["UI start: %1, admins %2", call _mine, PTF_Lives_admins]) call _say;
@@ -87,6 +93,13 @@ if (!hasInterface) exitWith {};
 		"document.querySelectorAll('[data-appstep=""start""]')[0].click()" call _js;
 		sleep 2;
 		(format ["UI after starting -: start %1", PTF_Lives_start]) call _say;
+		"document.querySelector('[data-appact=""refund""][data-key=""d3""]').click()" call _js;
+		sleep 2;
+		(format ["UI refund: log %1, Okafor %2", (PTF_Lives_log select 2) select 6, (PTF_Lives_table select {(_x select 0) isEqualTo "76561198000000012"}) apply {_x select 2}]) call _say;
+		"[...document.querySelectorAll('[data-applist]')].pop().closest('.panel').scrollIntoView()" call _js;
+		sleep 1;
+		(format ["snap %1", "lives_deaths"]) call _say;
+		sleep 1.5;
 		// the search box filters, and keeps its text through a refresh
 		"var q = document.querySelector('[data-appq]'); q.value = 'oka'; q.dispatchEvent(new Event('input', {bubbles: true}))" call _js;
 		sleep 2;

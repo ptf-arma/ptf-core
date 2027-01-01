@@ -3,7 +3,8 @@
 
 Your own Arma joins a local server and plays mission_mp by itself: deaths with Lives off and
 on, running out and spectating, a dead admin giving themselves a life in chat, respawning, the
-other #lives commands, a body bagged, flown and turned in, then going unconscious. The game is killed there (leaving while
+other #lives commands, a body bagged, flown and turned in, the
+death log and refunds, the spectator's body panel, then going unconscious. The game is killed there (leaving while
 unconscious, by crash) and started again with the server, which must have kept everyone's lives. About 3 minutes.
 
 billet-link is a stand-in inside the mission. Needs CBA, ACE, TFAR and Zeus Enhanced from Steam.
@@ -89,13 +90,14 @@ def picture(target):
 
 def play(process, end, seconds):
     """Until the mission logs `end`. False if the game is refused, stops or runs out of time."""
-    deadline, taken = time.time() + seconds, False
+    deadline, taken = time.time() + seconds, set()
     while time.time() < deadline:
         time.sleep(0.5)
         log = text(game_logs)
-        if "LIVESTEST SNAP" in log and not taken:
-            taken = True
-            picture(out / "spectating.png")
+        for name in re.findall(r"LIVESTEST SNAP (\w+)", log):
+            if name not in taken:
+                taken.add(name)
+                picture(out / f"{name}.png")
         if end in log:
             return True
         if process.poll() is not None or "Couldn't connect" in log or "Client kicked" in log:
@@ -114,7 +116,7 @@ server = start_server()
 game = start_game()
 ok = False
 try:
-    if play(game, "LIVESTEST DROP", 170):
+    if play(game, "LIVESTEST DROP", 210):
         stop(game)
         shutil.copy2(common.newest_rpt(game_logs), out / "game1.rpt")
         deadline = time.time() + 30

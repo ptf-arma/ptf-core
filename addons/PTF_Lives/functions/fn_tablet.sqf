@@ -116,13 +116,30 @@ if (_what isEqualTo "tab") exitWith {
 						]]
 					]
 				}]
+			],
+			// the search box above finds names in here too
+			createHashMapFromArray [
+				["type", "list"],
+				["title", "Deaths"],
+				["empty", "Nobody has used a life yet"],
+				["rows", (missionNamespace getVariable ["PTF_Lives_deaths", []]) apply {
+					_x params ["_id", "", "_name", "_at", "_grid", "_text", "_state", "_by"];
+					createHashMapFromArray [
+						["key", format ["d%1", _id]],
+						["label", _name],
+						["note", ([_at, "grid " + _grid, _text] + ([[], ["by " + _by]] select (_state > 0))) joinString " · "],
+						["value", ["Life used", "Refunded", "Body back"] select _state],
+						["tone", ["", "ok", "ok"] select _state],
+						["actions", [[createHashMapFromArray [["id", "refund"], ["label", "Refund"], ["title", "Give this life back"]]], []] select (_state > 0)]
+					]
+				}]
 			]
 		]]
 	]
 };
 
 if (_what isEqualTo "action") exitWith {
-	if !(_action in ["add", "sub", "start", "on"]) exitWith {};
+	if !(_action in ["add", "sub", "start", "on", "refund"]) exitWith {};
 	[_action, _key, _value] remoteExecCall ["PTF_Lives_fnc_admin", 2];
 };
 nil

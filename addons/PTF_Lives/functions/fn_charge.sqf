@@ -25,10 +25,19 @@ if (_entry isEqualTo []) then {
 };
 _entry set [1, ((_entry select 1) - 1) max 0];
 _entry set [2, (_entry select 2) + 1];
+// into the admins' death log (fn_track), where it can be refunded (fn_apply)
+private _id = PTF_Lives_nextId;
+PTF_Lives_nextId = _id + 1;
+(_unit getVariable ["PTF_Lives_why", []]) params [["_body", objNull], ["_text", ""]];
+if (_body isNotEqualTo _unit || {_why isNotEqualTo "died"}) then {_text = _why};
+PTF_Lives_log pushBack [_id, _uid, _entry select 0, [dayTime, "HH:MM"] call BIS_fnc_timeToString, mapGridPosition _unit, _text, 0, ""];
+if (count PTF_Lives_log > 300) then {PTF_Lives_log deleteAt 0};
+PTF_Lives_logVersion = PTF_Lives_logVersion + 1;
 // this body can earn the life back, if someone brings it in (fn_bagged). Names the
 // body, like the mark above.
-_unit setVariable ["PTF_Lives_cost", _unit];
+_unit setVariable ["PTF_Lives_deathId", [_unit, _id]];
 private _bag = _unit getVariable ["PTF_Lives_bag", objNull];
-if (!isNull _bag) then {_bag setVariable ["PTF_Lives_body", [_uid, _entry select 0, true], true]};
-diag_log format ["[PTF_Lives] %1 %2: %3 lives left", _entry select 0, _why, _entry select 1];
+if (!isNull _bag) then {_bag setVariable ["PTF_Lives_body", [_uid, _entry select 0, true, _id], true]};
+PTF_Lives_bodies set [_id, [_uid, _unit, _bag]];
+diag_log format ["[PTF_Lives] %1 %2: %3 lives left (%4)", _entry select 0, _why, _entry select 1, _text];
 call PTF_Lives_fnc_publish;
